@@ -1,0 +1,107 @@
+conda create -n starcop python=3.12 ipython
+conda activate starcop
+
+pip install torch==2.9.1 torchvision==0.24.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cu130
+
+mkdir -p Permian2019
+
+for f in STARCOP_test.zip STARCOP_train_easy.zip STARCOP_train_remaining_part*.zip; do
+    rm -rf .tmp_extract
+    mkdir -p .tmp_extract
+
+    unzip -o "$f" -d .tmp_extract
+
+    for top in .tmp_extract/* .tmp_extract/.[!.]* .tmp_extract/..?*; do
+        [ -e "$top" ] || continue
+
+        if [ -d "$top" ]; then
+            cp -af "$top"/. Permian2019/
+        else
+            cp -af "$top" Permian2019/
+        fi
+    done
+done
+
+rm -rf .tmp_extract
+
+for i in $(seq 1 5); do
+    WANDB_MODE=offline python -m scripts.train   experiment_name="HyperSTARCOP_magic_rgb"   dataset.root_folder="/home/ptn/Storage/Research/GreenEye/STARCOP/assets/data/Permian2019"   dataset.train_csv="train.csv"   dataset.input_products='["mag1c","TOA_AVIRIS_640nm","TOA_AVIRIS_550nm","TOA_AVIRIS_460nm"]'   dataset.use_weight_loss=True   dataset.weight_sampling=True   model.model_type='unet_semseg'   model.pos_weight=1   dataloader.num_workers=4   training.max_epochs=15   training.val_check_interval=0.5   products_plot='["rgb_aviris","mag1c","label","pred","differences"]' wandb.wandb_project="starcop-repro"   wandb.wandb_entity="offline"
+done
+
+# Multispectral: Varon
+WANDB_MODE=offline python -m scripts.train \
+  experiment_name="MultiSTARCOP_Varon" \
+  dataset.root_folder="/home/ptn/Storage/Research/GreenEye/STARCOP/assets/data/Permian2019" \
+  dataset.train_csv="train.csv" \
+  dataset.input_products='["ratio_wv3_B7_B5_varon21_sum_c_out","ratio_wv3_B8_B5_varon21_sum_c_out","ratio_wv3_B7_B6_varon21_sum_c_out"]' \
+  dataset.use_weight_loss=False \
+  dataset.weight_sampling=True \
+  model.model_type='unet_semseg' \
+  model.pos_weight=15 \
+  model.lr=0.001 \
+  dataloader.num_workers=4 \
+  training.max_epochs=15 \
+  training.val_check_interval=0.5 \
+  products_plot='["wv3_ratios_varon_b7b5","wv3_ratios_varon_b8b5","wv3_ratios_varon_b7b6","label","pred","differences"]' \
+  wandb.wandb_project="starcop-repro" \
+  wandb.wandb_entity="offline"
+
+# Multispectral: Sanchez
+WANDB_MODE=offline python -m scripts.train \
+  experiment_name="MultiSTARCOP_Sanchez" \
+  dataset.root_folder="/home/ptn/Storage/Research/GreenEye/STARCOP/assets/data/Permian2019" \
+  dataset.train_csv="train.csv" \
+  dataset.input_products='["ratio_wv3_B7_B7MLR_SanchezGarcia22_sum_c_out","ratio_wv3_B8_B8MLR_SanchezGarcia22_sum_c_out","TOA_WV3_SWIR1"]' \
+  dataset.use_weight_loss=False \
+  dataset.weight_sampling=True \
+  model.model_type='unet_semseg' \
+  model.pos_weight=15 \
+  model.lr=0.001 \
+  dataloader.num_workers=4 \
+  training.max_epochs=15 \
+  training.val_check_interval=0.5 \
+  products_plot='["wv3_ratios_sanchez_b7b7mlr","wv3_ratios_sanchez_b8b8mlr","wv3_b1","label","pred","differences"]' \
+  wandb.wandb_project="starcop-repro" \
+  wandb.wandb_entity="offline"
+
+# Multispectral: Varon+Sanchez
+WANDB_MODE=offline python -m scripts.train \
+  experiment_name="MultiSTARCOP_Varon_Sanchez" \
+  dataset.root_folder="/home/ptn/Storage/Research/GreenEye/STARCOP/assets/data/Permian2019" \
+  dataset.train_csv="train.csv" \
+  dataset.input_products='["ratio_wv3_B7_B5_varon21_sum_c_out","ratio_wv3_B8_B5_varon21_sum_c_out","ratio_wv3_B7_B7MLR_SanchezGarcia22_sum_c_out"]' \
+  dataset.use_weight_loss=False \
+  dataset.weight_sampling=True \
+  model.model_type='unet_semseg' \
+  model.pos_weight=15 \
+  model.lr=0.001 \
+  dataloader.num_workers=4 \
+  training.max_epochs=15 \
+  training.val_check_interval=0.5 \
+  products_plot='["wv3_ratios_varon_b7b5","wv3_ratios_varon_b8b5","wv3_ratios_sanchez_b7b7mlr","label","pred","differences"]' \
+  wandb.wandb_project="starcop-repro" \
+  wandb.wandb_entity="offline"
+
+# HyperSTARCOP: mag1c only
+WANDB_MODE=offline python -m scripts.train \
+  experiment_name="HyperSTARCOP_magic_only" \
+  dataset.root_folder="/home/ptn/Storage/Research/GreenEye/STARCOP/assets/data/Permian2019" \
+  dataset.train_csv="train.csv" \
+  dataset.input_products='["mag1c"]' \
+  dataset.use_weight_loss=True \
+  dataset.weight_loss="weight_mag1c" \
+  dataset.weight_sampling=True \
+  model.model_type='unet_semseg' \
+  model.pos_weight=1 \
+  model.lr=0.001 \
+  dataloader.num_workers=4 \
+  training.max_epochs=15 \
+  training.val_check_interval=0.5 \
+  products_plot='["mag1c","label","pred","differences"]' \
+  wandb.wandb_project="starcop-repro" \
+  wandb.wandb_entity="offline"
+
+# HyperSTARCOP: mag1c+rgb
+python scripts/eval_test_set.py   --run-dir experiments/HyperSTARCOP_magic_rgb/2026-03-21_04-58   --dataset-root /home/ptn/Storage/Research/GreenEye/STARCOP/assets/data/Permian2019
+
+python scripts/report_test_set.py --experiment-name HyperSTARCOP_magic_rgb
